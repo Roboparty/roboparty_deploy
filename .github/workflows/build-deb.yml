@@ -103,7 +103,7 @@ jobs:
         env:
           ROS_DISTRO: ${{ matrix.ros }}
         run: |
-          set -euo pipefail
+          set -eo pipefail
           DEB=$(ls dist/roboparty-deploy_*.deb | head -1)
           echo "Package: $DEB"
           dpkg-deb -f "$DEB" Package Version Architecture
