@@ -54,3 +54,19 @@ temp
 cmake-build-debug
 .idea
 log
+
+# Debian packaging build artifacts
+/debian/.debhelper/
+/debian/tmp/
+/debian/roboparty-deploy/
+/debian/roboparty-deploy-dbgsym/
+/debian/*.debhelper
+/debian/*.debhelper.log
+/debian/*.substvars
+/debian/debhelper-build-stamp
+/debian/files
+/dist/
+*.deb
+*.ddeb
+*.buildinfo
+*.changes

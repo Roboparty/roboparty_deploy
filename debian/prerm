@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+
+if command -v screen >/dev/null 2>&1; then
+    for session in inference_session camera_session realsense_session; do
+        screen -S "$session" -X quit >/dev/null 2>&1 || true
+    done
+fi
+
+#DEBHELPER#
+
+exit 0

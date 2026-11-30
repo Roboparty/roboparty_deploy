@@ -1,0 +1,130 @@
+name: Build RoboParty Deploy Deb Package
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-deploy-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }}/${{ matrix.ros }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            ros: humble
+            os: ubuntu-22.04
+          - arch: arm64
+            ros: jazzy
+            os: [self-hosted, Linux, ARM64, "24.04"]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          clean: true
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Tag vs changelog version check
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VERSION="${GITHUB_REF#refs/tags/v}"
+          CHANGELOG_VERSION=$(head -1 debian/changelog | grep -oP '\((.*?)\)' | tr -d '()' | cut -d'-' -f1)
+          echo "Tag version:       $TAG_VERSION"
+          echo "Changelog version: $CHANGELOG_VERSION"
+          if [ "$TAG_VERSION" != "$CHANGELOG_VERSION" ]; then
+            echo "::error::Version mismatch! tag=v$TAG_VERSION, changelog=$CHANGELOG_VERSION"
+            exit 1
+          fi
+          echo "Tag matches changelog: v$TAG_VERSION"
+
+      - name: Set up ROS 2 apt repository
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl gnupg lsb-release
+          sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+            -o /usr/share/keyrings/ros-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo "$UBUNTU_CODENAME") main" \
+            | sudo tee /etc/apt/sources.list.d/ros2.list >/dev/null
+          sudo apt-get update
+
+      - name: Install build dependencies
+        env:
+          ROS_DISTRO: ${{ matrix.ros }}
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config git \
+            debhelper devscripts screen \
+            python3 python3-dev python3-pip python3-colcon-common-extensions \
+            pybind11-dev libspdlog-dev libfmt-dev libboost-system-dev \
+            libeigen3-dev libopencv-dev \
+            ros-${ROS_DISTRO}-ros-base \
+            ros-${ROS_DISTRO}-ros2launch \
+            ros-${ROS_DISTRO}-pybind11-vendor
+          sudo apt-get install -y --no-install-recommends \
+            ros-${ROS_DISTRO}-realsense2-camera \
+            || echo "::warning::ros-${ROS_DISTRO}-realsense2-camera is not available"
+
+      - name: Prepare /home/robo bundle root
+        run: |
+          sudo mkdir -p /home/robo
+          sudo chown -R "$(id -u):$(id -g)" /home/robo
+
+      - name: Build deb package
+        env:
+          ROS_DISTRO: ${{ matrix.ros }}
+        run: |
+          set -euo pipefail
+          dpkg-buildpackage -us -uc -b
+          mkdir -p dist
+          mv ../roboparty-deploy_*.deb dist/
+          mv ../roboparty-deploy_*.ddeb dist/ || true
+
+      - name: Verify package
+        env:
+          ROS_DISTRO: ${{ matrix.ros }}
+        run: |
+          set -euo pipefail
+          DEB=$(ls dist/roboparty-deploy_*.deb | head -1)
+          echo "Package: $DEB"
+          dpkg-deb -f "$DEB" Package Version Architecture
+          if dpkg-deb -f "$DEB" Depends 2>/dev/null | grep -q 'roboparty-'; then
+            echo "::error::unexpected roboparty runtime dependency"
+            exit 1
+          fi
+          dpkg-deb -c "$DEB" | grep -q './home/robo/roboparty_deploy/install/'
+          dpkg-deb -c "$DEB" | grep -q './home/robo/roboparty_deploy/src/'
+          ! dpkg-deb -c "$DEB" | grep -qE './home/robo/roboparty_deploy/(build|log)/'
+          # shellcheck disable=SC1090
+          source "/opt/ros/${ROS_DISTRO}/setup.bash"
+          source debian/roboparty-deploy/home/robo/roboparty_deploy/setup.bash
+          for package in roboparty_motors roboparty_imu roboparty_inference roboparty_camera; do
+            ros2 pkg prefix "$package" >/dev/null
+          done
+          debian/roboparty-deploy/home/robo/roboparty_deploy/bin/start_robot.sh --help >/dev/null
+
+      - name: Upload deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: roboparty-deploy-${{ matrix.arch }}-${{ matrix.ros }}-deb
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.deb

@@ -1,0 +1,4 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: roboparty_deploy
+Source: https://github.com/Roboparty/roboparty_deploy
+License: GPL-3.0
