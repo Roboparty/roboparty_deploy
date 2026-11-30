@@ -51,6 +51,7 @@ jobs:
           echo "Tag matches changelog: v$TAG_VERSION"
 
       - name: Set up ROS 2 apt repository
+        if: runner.environment == 'github-hosted'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends curl gnupg lsb-release
@@ -60,12 +61,22 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/ros2.list >/dev/null
           sudo apt-get update
 
+      - name: Verify self-hosted ROS 2 installation
+        if: runner.environment == 'self-hosted'
+        env:
+          ROS_DISTRO: ${{ matrix.ros }}
+        run: |
+          test -f "/opt/ros/${ROS_DISTRO}/setup.bash" || {
+            echo "::error::/opt/ros/${ROS_DISTRO}/setup.bash is missing on the self-hosted runner"
+            exit 1
+          }
+
       - name: Install build dependencies
         env:
           ROS_DISTRO: ${{ matrix.ros }}
         run: |
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build pkg-config git \
+            build-essential ccache cmake ninja-build pkg-config git \
             debhelper devscripts screen \
             python3 python3-dev python3-pip python3-colcon-common-extensions \
             pybind11-dev libspdlog-dev libfmt-dev libboost-system-dev \
@@ -77,14 +88,10 @@ jobs:
             ros-${ROS_DISTRO}-realsense2-camera \
             || echo "::warning::ros-${ROS_DISTRO}-realsense2-camera is not available"
 
-      - name: Prepare /home/robo bundle root
-        run: |
-          sudo mkdir -p /home/robo
-          sudo chown -R "$(id -u):$(id -g)" /home/robo
-
       - name: Build deb package
         env:
           ROS_DISTRO: ${{ matrix.ros }}
+          BUNDLE_ROOT: ${{ runner.temp }}/roboparty_deploy
         run: |
           set -euo pipefail
           dpkg-buildpackage -us -uc -b

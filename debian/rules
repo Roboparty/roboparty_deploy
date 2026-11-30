@@ -3,7 +3,7 @@
 SHELL := /bin/bash
 include /usr/share/dpkg/architecture.mk
 
-BUNDLE_ROOT ?= /home/robo/roboparty_deploy
+BUNDLE_ROOT ?= $(CURDIR)/.bundle
 STAGE := debian/roboparty-deploy/home/robo/roboparty_deploy
 ROS_DISTRO ?= $(shell ls /opt/ros 2>/dev/null | head -n1)
 
