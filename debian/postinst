@@ -1,0 +1,37 @@
+#!/bin/sh
+set -e
+
+PREFIX=/home/robo/roboparty_deploy
+
+if getent passwd robo >/dev/null 2>&1; then
+    chown -R robo:robo "$PREFIX"
+    if [ -L "$PREFIX/share" ]; then
+        chown -h robo:robo "$PREFIX/share" 2>/dev/null || true
+    fi
+else
+    echo "roboparty-deploy: user robo is missing; bundle left root-owned" >&2
+fi
+
+if [ ! -L "$PREFIX/share" ] && [ -d "$PREFIX/install/share" ]; then
+    ln -sfn install/share "$PREFIX/share"
+    if getent passwd robo >/dev/null 2>&1; then
+        chown -h robo:robo "$PREFIX/share" 2>/dev/null || true
+    fi
+fi
+
+if command -v bash >/dev/null 2>&1; then
+    bash -c '
+        for ros_setup in /opt/ros/*/setup.bash; do
+            [ -f "$ros_setup" ] && . "$ros_setup" && break
+        done
+        . /home/robo/roboparty_deploy/setup.bash
+        for package in roboparty_motors roboparty_imu roboparty_inference roboparty_camera; do
+            ros2 pkg prefix "$package" >/dev/null 2>&1 || \
+                echo "roboparty-deploy: missing $package after install" >&2
+        done
+    ' || true
+fi
+
+#DEBHELPER#
+
+exit 0

@@ -1,0 +1,67 @@
+#!/usr/bin/make -f
+
+SHELL := /bin/bash
+include /usr/share/dpkg/architecture.mk
+
+BUNDLE_ROOT ?= /home/robo/roboparty_deploy
+STAGE := debian/roboparty-deploy/home/robo/roboparty_deploy
+ROS_DISTRO ?= $(shell ls /opt/ros 2>/dev/null | head -n1)
+
+ifeq ($(DEB_HOST_ARCH),arm64)
+ARCH_FLAGS ?= -march=armv8-a
+else ifeq ($(DEB_HOST_ARCH),amd64)
+ARCH_FLAGS ?= -march=x86-64-v2
+else
+ARCH_FLAGS ?=
+endif
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	@test -n "$(ROS_DISTRO)" || { echo "ROS_DISTRO not found" >&2; exit 1; }
+	@test -d "$(BUNDLE_ROOT)" || mkdir -p "$(BUNDLE_ROOT)"
+
+override_dh_auto_build:
+	rm -rf "$(BUNDLE_ROOT)/build" "$(BUNDLE_ROOT)/install" "$(BUNDLE_ROOT)/log"
+	. /opt/ros/$(ROS_DISTRO)/setup.bash && \
+	colcon --log-base "$(BUNDLE_ROOT)/log" build \
+	  --merge-install \
+	  --install-base "$(BUNDLE_ROOT)/install" \
+	  --build-base "$(BUNDLE_ROOT)/build" \
+	  --paths src/motors src/imu src/inference src/camera \
+	  --event-handlers console_direct+ \
+	  --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+	    "-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG $(ARCH_FLAGS)" \
+	    "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG $(ARCH_FLAGS)"
+
+override_dh_auto_test:
+	@true
+
+override_dh_auto_install:
+	install -d "$(STAGE)"
+	cp -a "$(BUNDLE_ROOT)/install" "$(STAGE)/install"
+	rm -rf "$(STAGE)/src"
+	cp -a "$(CURDIR)/src" "$(STAGE)/src"
+	install -d "$(STAGE)/bin"
+	install -m 0755 tools/start_robot.sh "$(STAGE)/bin/start_robot.sh"
+	install -m 0755 tools/start_camera.sh "$(STAGE)/bin/start_camera.sh"
+	install -m 0755 tools/ros_environment.sh "$(STAGE)/bin/ros_environment.sh"
+	install -D -m 0644 assets/rt_fastdds_profile.xml "$(STAGE)/install/share/rt_fastdds_profile.xml"
+	ln -sfn install/share "$(STAGE)/share"
+	sed "s/@ROS_DISTRO@/$(ROS_DISTRO)/g" debian/setup.bash > "$(STAGE)/setup.bash"
+	chmod 0755 "$(STAGE)/setup.bash"
+	printf '{"bundle_version":"%s","arch":"%s","ros_distro":"%s","deploy_commit":"%s"}\n' \
+	  "$$(dpkg-parsechangelog -S Version)" "$(DEB_HOST_ARCH)" "$(ROS_DISTRO)" \
+	  "$$(git -C "$(CURDIR)" rev-parse HEAD 2>/dev/null || echo unknown)" \
+	  > "$(STAGE)/manifest.json"
+
+override_dh_auto_clean:
+	rm -rf "$(BUNDLE_ROOT)/build" "$(BUNDLE_ROOT)/install" "$(BUNDLE_ROOT)/log"
+	dh_clean
+
+override_dh_shlibdeps:
+	@true
+
+override_dh_makeshlibs:
+	@true

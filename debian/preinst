@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+PREFIX=/home/robo/roboparty_deploy
+
+if [ -d "$PREFIX/src" ] && [ ! -f "$PREFIX/manifest.json" ]; then
+    rm -rf "$PREFIX/src.prebundle.bak"
+    mv "$PREFIX/src" "$PREFIX/src.prebundle.bak"
+    echo "roboparty-deploy: previous source workspace moved to src.prebundle.bak" >&2
+fi
+
+#DEBHELPER#
+
+exit 0

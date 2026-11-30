@@ -1,0 +1,6 @@
+roboparty-deploy (1.0.0-1) stable; urgency=medium
+
+  * Initial independent deploy bundle for arm64 and amd64.
+  * Ship the src/ workspace so the device needs no colcon build.
+
+ -- RoboParty <2321901849@qq.com>  Thu, 26 Nov 2026 12:00:00 +0800

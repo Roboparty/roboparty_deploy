@@ -1,0 +1,17 @@
+Source: roboparty-deploy
+Section: misc
+Priority: optional
+Maintainer: RoboParty <2321901849@qq.com>
+Build-Depends: debhelper-compat (= 13), cmake, ninja-build, g++, pkg-config,
+               python3, python3-dev, python3-colcon-common-extensions,
+               pybind11-dev, libspdlog-dev, libfmt-dev, libboost-system-dev,
+               libeigen3-dev, libopencv-dev
+Standards-Version: 4.6.0
+Rules-Requires-Root: no
+
+Package: roboparty-deploy
+Architecture: any
+Depends: ${misc:Depends}
+Description: RoboParty deploy bundle
+ Prebuilt colcon deploy workspace installed under /home/robo/roboparty_deploy.
+ This is an appliance bundle; it does not declare roboparty package dependencies.
