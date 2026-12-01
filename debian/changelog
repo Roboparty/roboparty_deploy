@@ -1,7 +1,7 @@
-roboparty-deploy (1.0.0-1) stable; urgency=medium
+roboparty-deploy (20261201-1) stable; urgency=medium
 
   * Initial independent deploy bundle for arm64 and amd64.
   * Ship the src/ workspace so the device needs no colcon build.
   * Build the bundle outside /home/robo and require ccache for CI builds.
 
- -- RoboParty <2321901849@qq.com>  Thu, 26 Nov 2026 12:00:00 +0800
+ -- RoboParty <2321901849@qq.com>  Tue, 01 Dec 2026 00:00:00 +0800
