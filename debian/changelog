@@ -1,3 +1,11 @@
+roboparty-deploy (20261203-1) stable; urgency=medium
+
+  * Install the full source tree (tools, assets, scripts, docs) and build it
+    in place; ship install/ only (colcon build/ and log/ are excluded).
+
+ -- RoboParty <2321901849@qq.com>  Thu, 03 Dec 2026 12:00:00 +0800
+
+
 roboparty-deploy (20261201-1) stable; urgency=medium
 
   * Initial independent deploy bundle for arm64 and amd64.

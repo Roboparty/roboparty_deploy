@@ -3,7 +3,8 @@
 SHELL := /bin/bash
 include /usr/share/dpkg/architecture.mk
 
-BUNDLE_ROOT ?= $(CURDIR)/.bundle
+# Install a full source tree under /home/robo/roboparty_deploy and build it in
+# place, so the result matches "git clone + colcon build".
 STAGE := debian/roboparty-deploy/home/robo/roboparty_deploy
 ROS_DISTRO ?= $(shell ls /opt/ros 2>/dev/null | head -n1)
 
@@ -20,15 +21,14 @@ endif
 
 override_dh_auto_configure:
 	@test -n "$(ROS_DISTRO)" || { echo "ROS_DISTRO not found" >&2; exit 1; }
-	@test -d "$(BUNDLE_ROOT)" || mkdir -p "$(BUNDLE_ROOT)"
+	rm -rf "$(STAGE)"
+	install -d "$(STAGE)"
+	cp -a src tools assets scripts docs "$(STAGE)/"
+	cp -a README.md README_CN.md LICENSE LICENSES.md .gitmodules "$(STAGE)/" 2>/dev/null || true
 
 override_dh_auto_build:
-	rm -rf "$(BUNDLE_ROOT)/build" "$(BUNDLE_ROOT)/install" "$(BUNDLE_ROOT)/log"
-	. /opt/ros/$(ROS_DISTRO)/setup.bash && \
-	colcon --log-base "$(BUNDLE_ROOT)/log" build \
-	  --merge-install \
-	  --install-base "$(BUNDLE_ROOT)/install" \
-	  --build-base "$(BUNDLE_ROOT)/build" \
+	cd "$(STAGE)" && . /opt/ros/$(ROS_DISTRO)/setup.bash && \
+	colcon build --merge-install \
 	  --paths src/motors src/imu src/inference src/camera \
 	  --event-handlers console_direct+ \
 	  --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
@@ -39,15 +39,15 @@ override_dh_auto_test:
 	@true
 
 override_dh_auto_install:
-	install -d "$(STAGE)"
-	cp -a "$(BUNDLE_ROOT)/install" "$(STAGE)/install"
-	rm -rf "$(STAGE)/src"
-	cp -a "$(CURDIR)/src" "$(STAGE)/src"
+	# Bundle policy: build in place but do not ship colcon build/ and log/.
+	rm -rf "$(STAGE)/build" "$(STAGE)/log"
+	find "$(STAGE)" -name .git -prune -exec rm -rf {} + 2>/dev/null || true
+	# Keep the deb-layout entry points for backwards compatibility.
 	install -d "$(STAGE)/bin"
-	install -m 0755 tools/start_robot.sh "$(STAGE)/bin/start_robot.sh"
-	install -m 0755 tools/start_camera.sh "$(STAGE)/bin/start_camera.sh"
-	install -m 0755 tools/ros_environment.sh "$(STAGE)/bin/ros_environment.sh"
-	install -D -m 0644 assets/rt_fastdds_profile.xml "$(STAGE)/install/share/rt_fastdds_profile.xml"
+	install -m 0755 "$(STAGE)/tools/start_robot.sh" "$(STAGE)/bin/start_robot.sh"
+	install -m 0755 "$(STAGE)/tools/start_camera.sh" "$(STAGE)/bin/start_camera.sh"
+	install -m 0755 "$(STAGE)/tools/ros_environment.sh" "$(STAGE)/bin/ros_environment.sh"
+	install -D -m 0644 "$(STAGE)/assets/rt_fastdds_profile.xml" "$(STAGE)/install/share/rt_fastdds_profile.xml"
 	ln -sfn install/share "$(STAGE)/share"
 	sed "s/@ROS_DISTRO@/$(ROS_DISTRO)/g" debian/setup.bash > "$(STAGE)/setup.bash"
 	chmod 0755 "$(STAGE)/setup.bash"
@@ -57,7 +57,7 @@ override_dh_auto_install:
 	  > "$(STAGE)/manifest.json"
 
 override_dh_auto_clean:
-	rm -rf "$(BUNDLE_ROOT)/build" "$(BUNDLE_ROOT)/install" "$(BUNDLE_ROOT)/log"
+	rm -rf "$(STAGE)" .bundle
 	dh_clean
 
 override_dh_shlibdeps:
