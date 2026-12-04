@@ -27,9 +27,10 @@ jobs:
           - arch: amd64
             ros: jazzy
             os: ubuntu-24.04
-          - arch: arm64
-            ros: humble
-            os: [self-hosted, Linux, ARM64, rk3588]
+          # arm64/humble runner (rk3588) is under repair; re-enable when fixed.
+          # - arch: arm64
+          #   ros: humble
+          #   os: [self-hosted, Linux, ARM64, rk3588]
           - arch: arm64
             ros: jazzy
             os: [self-hosted, Linux, ARM64, "24.04"]
