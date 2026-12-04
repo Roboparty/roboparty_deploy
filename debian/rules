@@ -3,9 +3,11 @@
 SHELL := /bin/bash
 include /usr/share/dpkg/architecture.mk
 
-# Install a full source tree under /home/robo/roboparty_deploy and build it in
-# place, so the result matches "git clone + colcon build".
+# Build in an out-of-tree bundle first: debhelper's dh_prep wipes the package
+# staging directory ($(STAGE)) before override_dh_auto_install, so build output
+# must live elsewhere and be staged into $(STAGE) afterwards.
 STAGE := debian/roboparty-deploy/home/robo/roboparty_deploy
+BUNDLE ?= $(if $(BUNDLE_ROOT),$(BUNDLE_ROOT),$(CURDIR)/.bundle/roboparty_deploy)
 ROS_DISTRO ?= $(shell ls /opt/ros 2>/dev/null | head -n1)
 
 ifeq ($(DEB_HOST_ARCH),arm64)
@@ -21,13 +23,13 @@ endif
 
 override_dh_auto_configure:
 	@test -n "$(ROS_DISTRO)" || { echo "ROS_DISTRO not found" >&2; exit 1; }
-	rm -rf "$(STAGE)"
-	install -d "$(STAGE)"
-	cp -a src tools assets scripts docs "$(STAGE)/"
-	cp -a README.md README_CN.md LICENSE LICENSES.md .gitmodules "$(STAGE)/" 2>/dev/null || true
+	rm -rf "$(BUNDLE)"
+	install -d "$(BUNDLE)"
+	cp -a src tools assets scripts docs "$(BUNDLE)/"
+	cp -a README.md README_CN.md LICENSE LICENSES.md .gitmodules "$(BUNDLE)/" 2>/dev/null || true
 
 override_dh_auto_build:
-	cd "$(STAGE)" && . /opt/ros/$(ROS_DISTRO)/setup.bash && \
+	cd "$(BUNDLE)" && . /opt/ros/$(ROS_DISTRO)/setup.bash && \
 	colcon build --merge-install \
 	  --paths src/motors src/imu src/inference src/camera \
 	  --event-handlers console_direct+ \
@@ -39,9 +41,11 @@ override_dh_auto_test:
 	@true
 
 override_dh_auto_install:
-	# Bundle policy: build in place but do not ship colcon build/ and log/.
-	rm -rf "$(STAGE)/build" "$(STAGE)/log"
-	find "$(STAGE)" -name .git -prune -exec rm -rf {} + 2>/dev/null || true
+	# dh_prep already removed $(STAGE); drop build/log, then stage the bundle.
+	rm -rf "$(BUNDLE)/build" "$(BUNDLE)/log"
+	find "$(BUNDLE)" -name .git -prune -exec rm -rf {} + 2>/dev/null || true
+	install -d "$(STAGE)"
+	cp -a "$(BUNDLE)/." "$(STAGE)/"
 	# Keep the deb-layout entry points for backwards compatibility.
 	install -d "$(STAGE)/bin"
 	install -m 0755 "$(STAGE)/tools/start_robot.sh" "$(STAGE)/bin/start_robot.sh"
@@ -57,7 +61,7 @@ override_dh_auto_install:
 	  > "$(STAGE)/manifest.json"
 
 override_dh_auto_clean:
-	rm -rf "$(STAGE)" .bundle
+	rm -rf "$(STAGE)" "$(BUNDLE)"
 	dh_clean
 
 override_dh_shlibdeps:

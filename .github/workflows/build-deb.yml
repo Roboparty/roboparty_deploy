@@ -24,6 +24,12 @@ jobs:
           - arch: amd64
             ros: humble
             os: ubuntu-22.04
+          - arch: amd64
+            ros: jazzy
+            os: ubuntu-24.04
+          - arch: arm64
+            ros: humble
+            os: [self-hosted, Linux, ARM64, rk3588]
           - arch: arm64
             ros: jazzy
             os: [self-hosted, Linux, ARM64, "24.04"]
