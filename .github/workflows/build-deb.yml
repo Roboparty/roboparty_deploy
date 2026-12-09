@@ -57,24 +57,6 @@ jobs:
           fi
           echo "Tag matches changelog: v$TAG_VERSION"
 
-      - name: Compute package version
-        run: |
-          set -euo pipefail
-          BASE_VERSION=$(head -1 debian/changelog | grep -oP '\((.*?)\)' | tr -d '()' | cut -d'-' -f1)
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            # Release tags keep the exact version recorded in debian/changelog.
-            VERSION="$BASE_VERSION"
-          else
-            # Every commit gets a unique, monotonically increasing version so
-            # that each release produces distinguishable .deb files.
-            VERSION="${BASE_VERSION}+ci.${GITHUB_RUN_NUMBER}-1"
-            DEBEMAIL="ci@roboparty.local" DEBFULLNAME="RoboParty CI" \
-              dch --newversion "$VERSION" --distribution stable \
-                "CI build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::8}"
-          fi
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "Package version: $VERSION"
-
       - name: Set up ROS 2 apt repository
         if: runner.environment == 'github-hosted'
         run: |
@@ -112,6 +94,25 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             ros-${ROS_DISTRO}-realsense2-camera \
             || echo "::warning::ros-${ROS_DISTRO}-realsense2-camera is not available"
+
+      # Runs after devscripts is installed: needs dch.
+      - name: Compute package version
+        run: |
+          set -euo pipefail
+          BASE_VERSION=$(head -1 debian/changelog | grep -oP '\((.*?)\)' | tr -d '()' | cut -d'-' -f1)
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            # Release tags keep the exact version recorded in debian/changelog.
+            VERSION="$BASE_VERSION"
+          else
+            # Every commit gets a unique, monotonically increasing version so
+            # that each release produces distinguishable .deb files.
+            VERSION="${BASE_VERSION}+ci.${GITHUB_RUN_NUMBER}-1"
+            DEBEMAIL="ci@roboparty.local" DEBFULLNAME="RoboParty CI" \
+              dch --newversion "$VERSION" --distribution stable \
+                "CI build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::8}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Package version: $VERSION"
 
       - name: Build deb package
         env:
