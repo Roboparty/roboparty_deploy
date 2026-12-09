@@ -57,6 +57,24 @@ jobs:
           fi
           echo "Tag matches changelog: v$TAG_VERSION"
 
+      - name: Compute package version
+        run: |
+          set -euo pipefail
+          BASE_VERSION=$(head -1 debian/changelog | grep -oP '\((.*?)\)' | tr -d '()' | cut -d'-' -f1)
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            # Release tags keep the exact version recorded in debian/changelog.
+            VERSION="$BASE_VERSION"
+          else
+            # Every commit gets a unique, monotonically increasing version so
+            # that each release produces distinguishable .deb files.
+            VERSION="${BASE_VERSION}+ci.${GITHUB_RUN_NUMBER}-1"
+            DEBEMAIL="ci@roboparty.local" DEBFULLNAME="RoboParty CI" \
+              dch --newversion "$VERSION" --distribution stable \
+                "CI build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::8}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Package version: $VERSION"
+
       - name: Set up ROS 2 apt repository
         if: runner.environment == 'github-hosted'
         run: |
@@ -131,6 +149,13 @@ jobs:
           done
           debian/roboparty-deploy/home/robo/roboparty_deploy/bin/start_robot.sh --help >/dev/null
 
+      - name: Rename deb with ROS distro suffix
+        run: |
+          for f in dist/*.deb; do
+            mv "$f" "${f%.deb}_${{ matrix.ros }}.deb"
+          done
+          ls -l dist/
+
       - name: Upload deb artifact
         uses: actions/upload-artifact@v4
         with:
@@ -139,15 +164,54 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Rename deb for release
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          for f in dist/*.deb; do
-            mv "$f" "${f%.deb}_${{ matrix.ros }}.deb"
-          done
+  release:
+    name: release
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
 
-      - name: Upload to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          clean: true
+          fetch-depth: 1
+
+      - name: Compute release tag
+        run: |
+          set -euo pipefail
+          BASE_VERSION=$(head -1 debian/changelog | grep -oP '\((.*?)\)' | tr -d '()' | cut -d'-' -f1)
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            # One release per commit on main; tag matches the built deb version.
+            TAG="v${BASE_VERSION}+ci.${GITHUB_RUN_NUMBER}-1"
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "Release tag: $TAG"
+
+      - name: Download deb artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: roboparty-deploy-*-deb
+          path: dist
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -l dist/
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           files: dist/*.deb
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          body: |
+            Automated build from commit `${{ github.sha }}`.
+
+            - **Ref:** `${{ github.ref_name }}`
+            - **Package version:** `${{ env.TAG }}`
+            - **Workflow run:** #${{ github.run_number }}
