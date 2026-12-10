@@ -50,6 +50,8 @@ jobs:
         run: |
           TAG_VERSION="${GITHUB_REF#refs/tags/v}"
           CHANGELOG_VERSION=$(head -1 debian/changelog | grep -oP '\((.*?)\)' | tr -d '()' | cut -d'-' -f1)
+          # CI builds leave a "<base>+ci.<run>-1" entry on top; compare the base.
+          CHANGELOG_VERSION="${CHANGELOG_VERSION%%+ci.*}"
           echo "Tag version:       $TAG_VERSION"
           echo "Changelog version: $CHANGELOG_VERSION"
           if [ "$TAG_VERSION" != "$CHANGELOG_VERSION" ]; then
@@ -101,6 +103,9 @@ jobs:
         run: |
           set -euo pipefail
           BASE_VERSION=$(head -1 debian/changelog | grep -oP '\((.*?)\)' | tr -d '()' | cut -d'-' -f1)
+          # CI builds prepend a "<base>+ci.<run>-1" entry; keep the base stable so
+          # versions do not accumulate as 20261203+ci.22+ci.23.
+          BASE_VERSION="${BASE_VERSION%%+ci.*}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             # Release tags keep the exact version recorded in debian/changelog.
             VERSION="$BASE_VERSION"
@@ -183,6 +188,9 @@ jobs:
         run: |
           set -euo pipefail
           BASE_VERSION=$(head -1 debian/changelog | grep -oP '\((.*?)\)' | tr -d '()' | cut -d'-' -f1)
+          # CI builds prepend a "<base>+ci.<run>-1" entry; keep the base stable so
+          # versions do not accumulate as 20261203+ci.22+ci.23.
+          BASE_VERSION="${BASE_VERSION%%+ci.*}"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
           else
@@ -190,7 +198,28 @@ jobs:
             TAG="v${BASE_VERSION}+ci.${GITHUB_RUN_NUMBER}-1"
           fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "RELEASE_SHA=${GITHUB_SHA}" >> "$GITHUB_ENV"
           echo "Release tag: $TAG"
+
+      # Keep the changelog in the repository in step with every CI build.
+      # The entry matches the version recorded in the built deb. The push uses
+      # [skip ci] so it does not start another run.
+      - name: Commit changelog entry
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends devscripts
+          VERSION="${TAG#v}"
+          DEBEMAIL="ci@roboparty.local" DEBFULLNAME="RoboParty CI" \
+            dch --newversion "$VERSION" --distribution stable \
+              "CI build ${GITHUB_RUN_NUMBER} from ${GITHUB_SHA::8}"
+          git config user.name "RoboParty CI"
+          git config user.email "ci@roboparty.local"
+          git add debian/changelog
+          git commit -m "chore: changelog for ${TAG} [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Download deb artifacts
         uses: actions/download-artifact@v4
@@ -207,7 +236,7 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ env.RELEASE_SHA }}
           files: dist/*.deb
           fail_on_unmatched_files: true
           generate_release_notes: true
