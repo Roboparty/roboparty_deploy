@@ -10,7 +10,7 @@ See [RPO Deployment](rpo_deploy.md), [RP1 Deployment](rp1_deploy.md), and [Commo
 | --- | --- | --- |
 | `src/inference/robots/<robot>/robot.yaml` | `RobotInterface` | Hardware configuration (top-level `imu` / `motors` / `robot`) |
 | `src/inference/robots/<robot>/configs/<policy>.yaml` | `inference_node` | Single-policy or suite switching configuration (top-level) |
-| `src/inference/configs/joy/<joy>.yaml` | `inference_node` | Gamepad bindings (top-level `cmd_vel` / `actions`) |
+| `src/inference/configs/joy/<joy>.yaml` | `inference_node` | Gamepad bindings |
 | `src/camera/configs/parkour.yaml` | `depth_node` | Depth processing parameters (`depth_node.ros__parameters`) |
 | `src/camera/configs/realsense_d435i.yaml` | `rs_launch.py` in the `realsense2_camera` package | RealSense launch parameters (top-level) |
 | `scripts/config/set_zero_*.yaml` | `scripts/set_zero.py` | Motor zeroing configuration (top-level) |
@@ -172,7 +172,7 @@ obs_stack_order: "obs_major"
 
 ### Policy, Motion, and Latent Switching
 
-Use the D-pad to select an entry and press `LB` to start it. An entry can be a policy, motion file, latent file, live reference, or Interrupt. `transitions` only restricts switches between policies. You can switch freely between entries in the same policy. Pressing `LB` again restarts a motion or latent file and leaves other entries unchanged.
+Use the D-pad or a shortcut to select an entry and press `LB` to start it. An entry can be a policy, motion file, latent file, live reference, or Interrupt. `transitions` only restricts switches between policies. You can switch freely between entries in the same policy. Pressing `LB` again restarts a motion or latent file and leaves other entries unchanged.
 
 `RB` stops playback and returns to the initial policy, retaining the most recently selected files. A return from another policy must also be allowed by the transition rules. A full reset selects the first entry and restores each policy’s first file. See [Gamepad Controls](operation.md#gamepad-controls) for button operations.
 
@@ -230,11 +230,20 @@ python3 src/inference/scripts/warp_partymimic.py \
 
 ## Gamepad Mapping Configuration
 
-Load gamepad mappings via `--joy` from `src/inference/configs/joy/<joy>.yaml`. Top-level sections are `cmd_vel` and `actions`.
+Load gamepad mappings via `--joy` from `src/inference/configs/joy/<joy>.yaml`.
 
 - Input names include buttons `A`, `B`, `X`, `Y`, `LB`, `RB`, `BACK`, `START`, `HOME`, `L_STICK`, `R_STICK`, and axes `LX`, `LY`, `LT`, `RX`, `RY`, `RT`, `DPAD_X`, `DPAD_Y`.
 - The `cmd_vel` fields `vx`, `vy`, and `vyaw` use either single-axis `{ axis, scale, deadzone }` or dual-trigger `{ positive, negative, scale, deadzone }` mappings. These forms are mutually exclusive, `deadzone` is in `[0, 1)`, and the resulting commands are clamped by `clip_cmd`.
 - The `actions` section supports buttons, signed axes (`DPAD_X+` / `DPAD_X-`), `+` chords (`LB+A`), or `none` to unbind. Startup checks for conflicts. See [Gamepad Controls](operation.md#gamepad-controls) for actions and button functions.
+- The optional `shortcuts` section maps buttons, signed axes, or chords to loaded entries. A shortcut selects an entry without interrupting playback. Cross-policy switches follow `transitions` when you press `LB` to start or `RB` to return.
+
+Use the policy name for a policy-only entry. For motion and latent files, use `policy/motion/filename` or `policy/latent/filename` without `.npz`. Use `policy/live` for live references and `policy/interrupt` for arm control. This example uses the `rp1_24dof` robot with the `ufo` policy.
+
+```yaml
+shortcuts:
+  START: ufo/latent/dance1_subject2
+  BACK: ufo/latent/fightAndSports1_subject4
+```
 
 ## Camera Configuration
 

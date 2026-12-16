@@ -81,7 +81,7 @@ Default bindings come from `src/inference/configs/joy/xbox_xinput.yaml`. Customi
 | Right stick | `cmd_vel` | Forward / backward / lateral movement when supported by the policy |
 | `LT` / `RT` | `cmd_vel` | Left / right rotation when supported by the policy |
 
-- `LB`, `RB`, and D-pad controls are active only when the configuration registers entries. D-pad selection works at any time. `LB` and `RB` take effect only while inference is running. Pausing clears pending switch requests.
+- `LB`, `RB`, and D-pad controls are active only when the configuration registers entries. You can select an entry at any time with the D-pad or a custom shortcut. `LB` and `RB` take effect only while inference is running. Pausing clears pending switch requests.
 - Motors stay enabled while inference is paused. Disable them with `X` or `/deinit_motors`.
 
 ## Service Interfaces

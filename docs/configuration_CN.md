@@ -171,7 +171,7 @@ obs_stack_order: "obs_major"
 
 ### 策略、动作与 latent 切换
 
-用方向键选择条目，按 `LB` 启动。条目可以是策略、动作文件、latent 文件、实时参考或 Interrupt。`transitions` 只限制跨策略切换。同一策略内可直接切换条目，重复按 `LB` 只会重播动作或 latent。
+用方向键或快捷键预选条目，按 `LB` 启动。条目可以是策略、动作文件、latent 文件、实时参考或 Interrupt。`transitions` 只限制跨策略切换。同一策略内可直接切换条目，重复按 `LB` 只会重播动作或 latent。
 
 `RB` 停止播放并返回初始策略，保留最近选中的文件。跨策略返回也须符合切换规则。完整重置会选中首个条目，并恢复各策略的首个文件。按键操作见 [手柄控制](operation_CN.md#手柄控制)。
 
@@ -229,11 +229,20 @@ python3 src/inference/scripts/warp_partymimic.py \
 
 ## 手柄映射配置
 
-通过 `--joy` 加载 `src/inference/configs/joy/<joy>.yaml`，顶层为 `cmd_vel` 与 `actions`。
+通过 `--joy` 加载 `src/inference/configs/joy/<joy>.yaml`。
 
 - 输入名包括按键 `A`、`B`、`X`、`Y`、`LB`、`RB`、`BACK`、`START`、`HOME`、`L_STICK`、`R_STICK`，以及轴 `LX`、`LY`、`LT`、`RX`、`RY`、`RT`、`DPAD_X`、`DPAD_Y`。
 - `cmd_vel` 的 `vx`、`vy` 和 `vyaw` 使用单轴 `{ axis, scale, deadzone }` 或双扳机 `{ positive, negative, scale, deadzone }`（互斥，`deadzone` ∈ `[0, 1)`），最终按 `clip_cmd` 限幅。
 - `actions` 支持按键、带符号轴（`DPAD_X+` / `DPAD_X-`）、`+` 组合键（`LB+A`）或 `none` 解绑，启动检查冲突。动作及按键功能见 [手柄控制](operation_CN.md#手柄控制)。
+- 可选的 `shortcuts` 将按键、带符号轴或组合键绑定到已加载的条目。快捷键只预选条目，不打断当前播放。按 `LB` 执行或按 `RB` 返回时，跨策略切换遵循 `transitions`。
+
+独立的策略条目使用策略名。动作和 latent 使用 `策略名/motion/文件名`、`策略名/latent/文件名`，省略 `.npz`。实时参考和手臂控制使用 `策略名/live` 和 `策略名/interrupt`。以下示例适用于 `rp1_24dof` 的 `ufo` 配置。
+
+```yaml
+shortcuts:
+  START: ufo/latent/dance1_subject2
+  BACK: ufo/latent/fightAndSports1_subject4
+```
 
 ## 相机配置
 
