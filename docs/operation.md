@@ -2,70 +2,40 @@
 
 [Project Home](../README.md) | [中文](operation_CN.md)
 
-These operations apply to RPO and RP1. Refer to [RPO Deployment](rpo_deploy.md) for wiring, calibration references, and policy selection. Run all commands from the repository root.
-
-Follow the corresponding robot guide for environment setup, wiring, zeroing, and startup. See [RPO Environment Setup](rpo_deploy.md#environment-setup) for dependency installation and real-time configuration. Startup defaults to `rpo` / `default`; select RP1 explicitly when using the available files. Parameter definitions and file formats are in the [YAML Configuration Reference](configuration.md).
+These operations apply to both RPO and RP1. Run all commands from the repository root. See [RPO Deployment](rpo_deploy.md) and [RP1 Deployment](rp1_deploy.md) for robot-specific connections, zeroing references, and policy examples, and [YAML Configuration Reference](configuration.md) for parameter definitions.
 
 ## ROS Environment and Build
 
-`start_robot.sh` and `start_camera.sh` use `tools/ros_environment.sh` to select the ROS distribution automatically according to the following rules.
+`tools/start_robot.sh` and `tools/start_camera.sh` use `tools/ros_environment.sh` to select the ROS 2 distribution automatically (`humble` or `jazzy`). If `ROS_DISTRO` is set, the scripts validate and use it. Otherwise they check Humble first, then Jazzy.
 
-- If the terminal has `ROS_DISTRO` set, only `humble` and `jazzy` are accepted; other values cause an error.
-- Without `ROS_DISTRO`, `/opt/ros/humble/setup.bash` is checked first, followed by Jazzy. If neither exists, startup fails.
-
-For manual builds, services, or Python SDK use, load one distribution in a fresh terminal. For Humble:
+For manual builds, service calls, or Python SDK usage, source the matching ROS 2 distribution and build the workspace with the following commands. Replace `<distro>` with `humble` or `jazzy`.
 
 ```bash
-source /opt/ros/humble/setup.bash
-```
-
-Or for Jazzy:
-
-```bash
-source /opt/ros/jazzy/setup.bash
-```
-
-For the initial build or after source changes, build and load the workspace after loading ROS:
-
-```bash
+source /opt/ros/<distro>/setup.bash
 colcon build --symlink-install
 source install/setup.bash
 ```
 
-The workspace build generates `install/setup.bash`. For an existing build, load the corresponding ROS distribution and `install/setup.bash` in each new terminal. Humble example:
+For an existing build, source ROS 2 and `install/setup.bash` in each new terminal. Keep each terminal and workspace on a single ROS 2 distribution.
+
+## Startup, Logs, and Shutdown
+
+Start the robot with the following command. The defaults are `rpo`, `default`, and `xbox_xinput`. Positional arguments `ROBOT POLICY` are also accepted.
 
 ```bash
-source /opt/ros/humble/setup.bash
-source install/setup.bash
+./tools/start_robot.sh --robot ROBOT --policy POLICY [--joy JOY]
 ```
 
-Both startup scripts build and load the environment within their own processes. Configure the calling terminal independently by loading ROS and the workspace before service calls or Python SDK use.
+The script builds the workspace in its own process and starts `inference_session` (inference node) and `joy_session` (joystick node) in background `screen` sessions (camera startup uses `realsense_session` and `camera_session`).
 
-Use a single ROS distribution per terminal and workspace. When changing distributions, use a fresh terminal and rebuild in a separate workspace to maintain consistency between the environment and build artifacts. Completed build validation covers Humble.
-
-## Startup and Logs
-
-The startup command is `bash tools/start_robot.sh --robot ROBOT --policy POLICY`. Defaults are `rpo` / `default`; see the robot guides for specific commands.
-
-RP1 `default` uses the trained Flat policy (3 history frames, 50 Hz). `beyondmimic` starts with the same Flat policy; press LB to switch between walking and waving. The waving policy uses one frame and holds the final reference pose:
-
-```bash
-bash tools/start_robot.sh rp1_24dof default
-bash tools/start_robot.sh rp1_24dof beyondmimic
-bash tools/start_robot.sh rp1_24dof amp
-bash tools/start_robot.sh rp1_24dof interrupt
-```
-
-`amp` uses the RP1 AMP policy with three history frames and the training velocity bounds. `interrupt` uses the RP1 Interrupt policy with the same three-frame history plus the interrupt-mode flag; the existing RP1 arm-interrupt control path is used when interrupt mode is enabled.
-
-Startup creates the `inference_session` and `joy_session` screen sessions. Inspect their output:
+Inspect the background logs with the following commands. Press `Ctrl+A`, then `D` inside `screen` to detach.
 
 ```bash
 screen -r inference_session
 screen -r joy_session
 ```
 
-Inside screen, press Ctrl+A followed by D to detach the session while the background process continues running. Shut down in the following order: stop inference, disable motors, and terminate the background sessions.
+Shut down in the order **stop inference → disable motors → quit sessions** using the following commands.
 
 ```bash
 ros2 service call /stop_inference std_srvs/srv/Trigger
@@ -74,44 +44,65 @@ screen -S inference_session -X quit
 screen -S joy_session -X quit
 ```
 
-Camera startup uses `realsense_session` and `camera_session`; its prerequisites are described in the RPO `parkour` instructions.
+## Motor Zeroing Workflow
+
+Perform zeroing on initial deployment and after motor servicing, replacement, or zero loss. Refer to [RPO Deployment](rpo_deploy.md#motor-zeroing-initial-setup--zero-loss) and [RP1 Deployment](rp1_deploy.md#motor-zeroing-initial-setup--zero-loss) for physical zeroing poses and robot-specific configurations. Choose one of the following methods.
+
+- The interactive script is recommended for initial setup, maintenance, or partial recalibration. After building and sourcing the workspace, run the following command in an interactive terminal.
+
+  ```bash
+  python3 scripts/set_zero.py --config <config>
+  ```
+
+  Each motor enters damping mode in configuration order. Move it to the zero pose and press `Enter` to zero, or `Space` to skip.
+
+- Use the `/set_zeros` service when the robot software is running. Source ROS 2 and the workspace in the calling terminal, initialize the motors, and confirm that the robot is at its zeroing reference with inference stopped. Set hardware zeros with the following commands. This leaves `motor_zero_offset` in YAML unchanged.
+
+  ```bash
+  ros2 service call /init_motors std_srvs/srv/Trigger
+  ros2 service call /set_zeros std_srvs/srv/Trigger
+  ```
+
+> **Note** With either method, **power-cycle the motors** after zeroing so the new hardware zeros take effect.
 
 ## Gamepad Controls
 
-| Control | Operation |
-| --- | --- |
-| X | Initialize / disable motors |
-| A | Reset to the selected policy's default joint angles |
-| B | Start / pause inference; initialize motors before starting |
-| Y | Switch gamepad / `cmd_vel` control |
-| LB | Switch modes for BeyondMimic / Interrupt; start or reset UFO latent playback |
-| RB | Select a BeyondMimic motion sequence |
-| Right stick | Forward/backward/lateral movement when supported by the policy |
-| LT / RT | Left / right rotation when supported by the policy |
+Default bindings come from `src/inference/configs/joy/xbox_xinput.yaml`. Customize them with `--joy` as described in [Gamepad Mapping Configuration](configuration.md#gamepad-mapping-configuration).
 
-Motors remain enabled while inference is paused. Disable them with the X control or `/deinit_motors` service.
+| Control | Action | Operation |
+| --- | --- | --- |
+| `X` | `toggle_motors` | Initialize / disable motors (resets inference state to the configured initial policy and first entry) |
+| `A` | `reset_joints` | Reset inference state to the configured initial policy and first entry, then move to default joint angles |
+| `B` | `toggle_inference` | Start / pause inference (requires initialized motors and completed joint reset) |
+| `Y` | `toggle_joy_control` | Switch gamepad / `/cmd_vel` velocity control |
+| `LB` | `play` | While inference is running, start the selected entry (policy, motion, latent, `live`, or Interrupt) |
+| `RB` | `return` | While inference is running, return to the configured initial policy, stop playback, and disable Interrupt / `live` |
+| D-pad left / right | `select_prev` / `select_next` | Select the previous / next entry |
+| Right stick | `cmd_vel` | Forward / backward / lateral movement when supported by the policy |
+| `LT` / `RT` | `cmd_vel` | Left / right rotation when supported by the policy |
+
+- `LB`, `RB`, and D-pad controls are active only when the configuration registers entries. D-pad selection works at any time. `LB` and `RB` take effect only while inference is running. Pausing clears pending switch requests.
+- Motors stay enabled while inference is paused. Disable them with `X` or `/deinit_motors`.
 
 ## Service Interfaces
 
-Load the environment in the calling terminal and ensure the node is running. All services below use `std_srvs/srv/Trigger`:
+Source ROS 2 and the workspace in the calling terminal while the node is running. All services use `std_srvs/srv/Trigger`.
 
-| Service | Operation | Command |
-| --- | --- | --- |
-| `/init_motors` | Initialize and enable motors | `ros2 service call /init_motors std_srvs/srv/Trigger` |
-| `/deinit_motors` | Disable motors | `ros2 service call /deinit_motors std_srvs/srv/Trigger` |
-| `/start_inference` | Start inference | `ros2 service call /start_inference std_srvs/srv/Trigger` |
-| `/stop_inference` | Stop inference | `ros2 service call /stop_inference std_srvs/srv/Trigger` |
-| `/clear_errors` | Clear motor errors | `ros2 service call /clear_errors std_srvs/srv/Trigger` |
-| `/set_zeros` | Set current motor-shaft positions as hardware zeros | `ros2 service call /set_zeros std_srvs/srv/Trigger` |
-| `/reset_joints` | Reset to the selected policy's default pose | `ros2 service call /reset_joints std_srvs/srv/Trigger` |
-| `/refresh_joints` | Refresh motor status through each driver and update joint caches | `ros2 service call /refresh_joints std_srvs/srv/Trigger` |
-| `/read_joints` | Update and read joint states | `ros2 service call /read_joints std_srvs/srv/Trigger` |
-| `/read_imu` | Update and read IMU state | `ros2 service call /read_imu std_srvs/srv/Trigger` |
+| Service | Operation |
+| --- | --- |
+| `/init_motors` | Initialize and enable motors |
+| `/deinit_motors` | Pause inference, reset runtime state, and disable motors |
+| `/start_inference` | Start inference (requires initialized motors and completed joint reset) |
+| `/stop_inference` | Pause inference and clear pending switch requests |
+| `/clear_errors` | Clear motor errors |
+| `/set_zeros` | Set current motor-shaft positions as hardware zeros (motors initialized, inference stopped) |
+| `/reset_joints` | Pause inference, reset to the configured initial policy and first entry, and move to default pose |
+| `/refresh_joints` | Refresh motor status through each driver and update joint caches |
+| `/read_joints` | Update and read joint states |
+| `/read_imu` | Update and read IMU state |
 
-For example:
+Read joint states with the following service call.
 
 ```bash
 ros2 service call /read_joints std_srvs/srv/Trigger
 ```
-
-The `/set_zeros` service requires initialized motors, stopped inference, and the correct physical calibration reference. It sends hardware-zero commands while retaining the YAML software offsets. After zeroing, power-cycle the motors before using the new zero points. For initial manual calibration, use the robot's matching `scripts/config/set_zero_*.yaml` and verify the physical reference before writing zero points.
