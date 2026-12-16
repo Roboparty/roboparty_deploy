@@ -95,12 +95,11 @@ fi
 
 export ROBOT_CONTROL_ISOLATION="${ROBOT_CONTROL_ISOLATION:-isolated}"
 
-# 函数：启动组件并检查（先启动ROS节点，再设置实时优先级）
+# 启动组件并等待节点上线
 start_component() {
     local session_name=$1
     local node_name=$2
-    local sleep_time=$3
-    shift 3
+    shift 2
 
     # 为 screen 中的 Bash 逐个转义启动参数。
     local launch_cmd
@@ -126,10 +125,13 @@ start_component() {
         cleanup_sessions
         return 1
     }
-    sleep "$sleep_time"
 
-    if ! ros2 node list | grep -Eq "/$node_name$"; then
-        print_error "$session_name 启动失败！未检测到 $node_name 节点。"
+    if ! timeout 10s bash -c '
+        until ros2 node list | grep -q "/$1$"; do
+            sleep 0.2
+        done
+    ' _ "$node_name"; then
+        print_error "$session_name 启动失败！10 秒内未检测到 $node_name 节点。"
         # 停止仍在运行的启动命令，保留会话以便查看输出
         screen -S "$session_name" -X stuff $'\003'
         cleanup_sessions "$session_name"
@@ -223,9 +225,9 @@ if [ -e /run/roboparty-realtime.lock ]; then
     fi
 fi
 
-start_component "inference_session" "inference_node" 5 \
+start_component "inference_session" "inference_node" \
     ros2 launch roboparty_inference inference.launch.py "robot:=$ROBOT" "policy:=$POLICY" "joy:=$JOY" || exit 1
-start_component "joy_session" "joy_node" 2 ros2 run joy joy_node || exit 1
+start_component "joy_session" "joy_node" ros2 run joy joy_node || exit 1
 
 # 所有组件启动完成
 print_success "----------------------------------------"
@@ -241,7 +243,7 @@ print_info "screen -S joy_session -X quit"
 print_success "----------------------------------------"
 
 # 直接展示推理节点实际加载的映射。Humble 在未设置参数时可能返回 None。
-if joy_controls=$(timeout 3s ros2 param get --hide-type /inference_node joy_controls 2>/dev/null) &&
+if joy_controls=$(timeout 10s ros2 param get --hide-type /inference_node joy_controls 2>/dev/null) &&
     [[ -n "$joy_controls" && "$joy_controls" != None ]]; then
     printf '%b%s%b\n' "$YELLOW" "$joy_controls" "$NC"
 else
