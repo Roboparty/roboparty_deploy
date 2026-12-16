@@ -22,12 +22,12 @@ print_error() {
 }
 
 show_usage() {
-    echo "用法: $0 [--robot ROBOT] [--policy POLICY]"
-    echo "      $0 [ROBOT] [POLICY]"
+    echo "用法: $0 [--robot ROBOT] [--policy POLICY] [--joy JOY]"
+    echo "      $0 [ROBOT] [POLICY] [--joy JOY]"
     echo
-    echo "默认: robot=rpo, policy=default；ROS 自动检测，仅支持 Humble、Jazzy"
+    echo "默认: robot=rpo, policy=default, joy=xbox_xinput；ROS 自动检测，仅支持 Humble、Jazzy"
     echo "示例: $0 --robot rpo --policy amp"
-    echo "示例: $0 rpo beyondmimic"
+    echo "示例: $0 rpo beyondmimic --joy xbox_xinput"
 }
 
 validate_name() {
@@ -42,34 +42,33 @@ validate_name() {
 
 ROBOT="rpo"
 POLICY="default"
+JOY="xbox_xinput"
 ROBOT_SET=0
 POLICY_SET=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --robot|-r)
-            if [ $# -lt 2 ]; then
-                print_error "缺少 --robot 参数值"
+        --robot|-r|--policy|-p|--joy|-j)
+            if [[ -z ${2:-} || $2 == -* ]]; then
+                print_error "缺少 $1 参数值"
                 show_usage
                 exit 1
             fi
-            ROBOT="$2"
-            ROBOT_SET=1
-            shift 2
-            ;;
-        --policy|-p)
-            if [ $# -lt 2 ]; then
-                print_error "缺少 --policy 参数值"
-                show_usage
-                exit 1
-            fi
-            POLICY="$2"
-            POLICY_SET=1
+            case "$1" in
+                --robot|-r) ROBOT="$2"; ROBOT_SET=1 ;;
+                --policy|-p) POLICY="$2"; POLICY_SET=1 ;;
+                --joy|-j) JOY="$2" ;;
+            esac
             shift 2
             ;;
         --help|-h)
             show_usage
             exit 0
+            ;;
+        -*)
+            print_error "未知参数: $1"
+            show_usage
+            exit 1
             ;;
         *)
             if [ "$ROBOT_SET" -eq 0 ]; then
@@ -90,15 +89,22 @@ done
 
 validate_name "robot" "$ROBOT"
 validate_name "policy" "$POLICY"
+if [[ "$JOY" != /* ]]; then
+    validate_name "joy" "$JOY"
+fi
 
 export ROBOT_CONTROL_ISOLATION="${ROBOT_CONTROL_ISOLATION:-isolated}"
 
 # 函数：启动组件并检查（先启动ROS节点，再设置实时优先级）
 start_component() {
     local session_name=$1
-    local launch_cmd=$2
-    local node_name=$3
-    local sleep_time=$4
+    local node_name=$2
+    local sleep_time=$3
+    shift 3
+
+    # 为 screen 中的 Bash 逐个转义启动参数。
+    local launch_cmd
+    printf -v launch_cmd '%q ' "$@"
 
     print_info "启动 $session_name ..."
     local screen_args=(-dmS "$session_name")
@@ -113,13 +119,16 @@ start_component() {
             print_info "无交互终端，隔离管理程序将使用 sudo 非交互授权"
         fi
     fi
-    screen "${screen_args[@]}" bash -c "${authenticate}source install/setup.bash; export RMW_IMPLEMENTATION='$RMW_IMPLEMENTATION'; export RMW_FASTRTPS_USE_QOS_FROM_XML='$RMW_FASTRTPS_USE_QOS_FROM_XML'; export FASTRTPS_DEFAULT_PROFILES_FILE='$FASTRTPS_DEFAULT_PROFILES_FILE'; $launch_cmd; exec bash" || {
+    local session_script
+    printf -v session_script 'source install/setup.bash || exit 1; export RMW_IMPLEMENTATION=%q; export RMW_FASTRTPS_USE_QOS_FROM_XML=%q; export FASTRTPS_DEFAULT_PROFILES_FILE=%q; %s; exec bash' \
+        "$RMW_IMPLEMENTATION" "$RMW_FASTRTPS_USE_QOS_FROM_XML" "$FASTRTPS_DEFAULT_PROFILES_FILE" "$launch_cmd"
+    screen "${screen_args[@]}" bash -c "${authenticate}${session_script}" || {
         cleanup_sessions
         return 1
     }
-    sleep $sleep_time
+    sleep "$sleep_time"
 
-    if ! ros2 node list | grep -q "$node_name"; then
+    if ! ros2 node list | grep -Eq "/$node_name$"; then
         print_error "$session_name 启动失败！未检测到 $node_name 节点。"
         # 停止仍在运行的启动命令，保留会话以便查看输出
         screen -S "$session_name" -X stuff $'\003'
@@ -135,86 +144,10 @@ cleanup_sessions() {
     [ "${1:-}" = joy_session ] || screen -S joy_session -X quit &>/dev/null
 }
 
-# 函数：详细验证 DDS 配置是否生效
-verify_dds_effectiveness() {
-    print_info "详细验证 DDS 配置是否生效..."
-    sleep 2
-    
-    # 1. 检查环境变量
-    print_info "检查环境变量..."
-    echo "RMW_IMPLEMENTATION: $RMW_IMPLEMENTATION"
-    echo "FASTRTPS_DEFAULT_PROFILES_FILE: $FASTRTPS_DEFAULT_PROFILES_FILE"
-    
-    # 2. 验证配置文件是否被读取
-    print_info "验证配置文件读取..."
-    if [ -f "$FASTRTPS_DEFAULT_PROFILES_FILE" ]; then
-        print_success "配置文件存在"
-        
-        # 检查XML语法
-        if command -v xmllint &> /dev/null; then
-            if xmllint --noout "$FASTRTPS_DEFAULT_PROFILES_FILE" 2>/dev/null; then
-                print_success "XML 格式正确"
-            else
-                print_error "XML 格式错误"
-                xmllint "$FASTRTPS_DEFAULT_PROFILES_FILE"
-                return 1
-            fi
-        fi
-    else
-        print_error "配置文件不存在: $FASTRTPS_DEFAULT_PROFILES_FILE"
-        return 1
-    fi
-    
-    # 3. 只检查可执行文件本身，排除命令行中包含节点路径的 sudo 和管理进程。
-    print_info "检查进程 DDS 环境变量..."
-    local node pid exe env_data found
-    for node in "inference_node" "joy_node"; do
-        found=0
-        for pid in $(pgrep -f "(^|/)$node([[:space:]]|$)" 2>/dev/null); do
-            exe=$(readlink "/proc/$pid/exe" 2>/dev/null) || continue
-            [ "${exe##*/}" = "$node" ] || continue
-            found=1
-            if ! env_data=$(tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ"); then
-                print_info "$node (PID $pid) 无法读取进程环境，无法验证 DDS 配置"
-                continue
-            fi
-
-            if grep -Fxq "FASTRTPS_DEFAULT_PROFILES_FILE=$FASTRTPS_DEFAULT_PROFILES_FILE" <<< "$env_data"; then
-                print_success "$node (PID $pid) DDS 配置文件环境变量正确"
-            else
-                print_error "$node (PID $pid) DDS 配置文件环境变量缺失或不正确"
-            fi
-
-            if grep -Fxq "RMW_IMPLEMENTATION=rmw_fastrtps_cpp" <<< "$env_data"; then
-                print_success "$node (PID $pid) RMW 环境变量正确"
-            else
-                print_error "$node (PID $pid) RMW 环境变量缺失或不正确"
-            fi
-        done
-        if [ "$found" -eq 0 ]; then
-            print_info "未找到可验证的 $node 进程"
-        fi
-    done
-    
-    # 4. 检查共享内存传输
-    print_info "检查共享内存传输..."
-    local shm_files=$(ls /dev/shm/ 2>/dev/null | grep -E "(fastrtps|fast_dds|rmw)" | wc -l)
-    if [ "$shm_files" -gt 0 ]; then
-        print_success "共享内存传输活跃 ($shm_files 个文件)"
-    else
-        print_error "共享内存传输未检测到"
-    fi
-    
-}
-
 # 切换到脚本目录
-cd "$(dirname "$0")"
-cd ..
+cd "$(dirname "$0")/.." || exit 1
 
-POLICY_FILE="$POLICY"
-if [[ "$POLICY_FILE" != *.yaml ]]; then
-    POLICY_FILE="${POLICY_FILE}.yaml"
-fi
+POLICY_FILE="${POLICY%.yaml}.yaml"
 
 ROBOT_DIR="src/inference/robots/$ROBOT"
 if [ ! -f "$ROBOT_DIR/robot.yaml" ]; then
@@ -225,9 +158,19 @@ if [ ! -f "$ROBOT_DIR/configs/$POLICY_FILE" ]; then
     print_error "推理配置不存在: $ROBOT_DIR/configs/$POLICY_FILE"
     exit 1
 fi
+if [[ "$JOY" == /* ]]; then
+    JOY_CONFIG_PATH="$JOY"
+else
+    JOY_CONFIG_PATH="src/inference/configs/joy/${JOY%.yaml}.yaml"
+fi
+if [ ! -f "$JOY_CONFIG_PATH" ]; then
+    print_error "手柄配置不存在: $JOY_CONFIG_PATH"
+    exit 1
+fi
 
 print_info "选择机器人: $ROBOT"
 print_info "选择策略: $POLICY"
+print_info "选择手柄映射: $JOY"
 
 # 设置 DDS 配置文件
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
@@ -268,7 +211,7 @@ colcon build --symlink-install \
     print_error "推理包编译失败"
     exit 1
 }
-source install/setup.bash
+source install/setup.bash || exit 1
 
 # 停止可能正在运行的screen会话
 print_info "停止现有相关screen会话..."
@@ -280,11 +223,9 @@ if [ -e /run/roboparty-realtime.lock ]; then
     fi
 fi
 
-start_component "inference_session" "ros2 launch roboparty_inference inference.launch.py robot:=$ROBOT policy:=$POLICY" "inference_node" 5 || exit 1
-start_component "joy_session" "ros2 run joy joy_node" "joy_node" 2 || exit 1
-
-# 验证节点的 DDS 配置
-verify_dds_effectiveness
+start_component "inference_session" "inference_node" 5 \
+    ros2 launch roboparty_inference inference.launch.py "robot:=$ROBOT" "policy:=$POLICY" "joy:=$JOY" || exit 1
+start_component "joy_session" "joy_node" 2 ros2 run joy joy_node || exit 1
 
 # 所有组件启动完成
 print_success "----------------------------------------"
@@ -298,12 +239,11 @@ print_info "使用以下命令停止所有组件："
 print_info "screen -S inference_session -X quit"
 print_info "screen -S joy_session -X quit"
 print_success "----------------------------------------"
-print_info "手柄控制说明:"
-print_info "X键: 使能/失能电机"
-print_info "A键: 复位电机"
-print_info "B键: 开始/暂停推理"
-print_info "Y键: 切换手柄控制/cmd_vel指令控制"
-print_info "LB键: 切换策略模式(在beyondmimic/interrupt模式下可用)"
-print_info "RB键: 切换运动序列(在beyondmimic模式下可用)"
-print_info "右摇杆: 控制前后左右移动"
-print_info "LT/RT: 控制转向(左/右旋转)"
+
+# 直接展示推理节点实际加载的映射。Humble 在未设置参数时可能返回 None。
+if joy_controls=$(timeout 3s ros2 param get --hide-type /inference_node joy_controls 2>/dev/null) &&
+    [[ -n "$joy_controls" && "$joy_controls" != None ]]; then
+    printf '%b%s%b\n' "$YELLOW" "$joy_controls" "$NC"
+else
+    print_info "未能读取手柄说明，请查看手柄配置 $JOY_CONFIG_PATH"
+fi
