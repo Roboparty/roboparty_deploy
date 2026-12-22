@@ -273,7 +273,3 @@ Depth processing parameters are under `depth_node.ros__parameters` in `src/camer
 - `camera_namespace` and `camera_name` determine the topic prefix. Update `depth_topic` and `tools/start_camera.sh` when they change.
 - `depth_module.depth_profile` specifies the depth stream profile, for example `480x270x60`, and must match `depth_input_width` and `depth_input_height`.
 - `depth_module.depth_format` uses `Z16`.
-
-## Zeroing Configuration
-
-`scripts/config/set_zero_*.yaml` uses the `motors` fields from the robot hardware configuration at the top level. It can contain a subset of motors and supports broadcasting a single string for `motor_interface_type` and `motor_type`. The robot hardware configuration requires arrays for these fields.

@@ -2,52 +2,33 @@
 
 [Project Home](../README.md) | [中文](rpo_deploy_CN.md)
 
-This guide covers the 23-motor DM / CAN `rpo` configuration. Except for source retrieval, run commands from the repository root on the controller. Complete environment setup and workspace build as deployment prerequisites. Follow the wiring, zeroing, and startup instructions below. The CAN mapping, serial interface, and waist offset described here apply to RPO.
+This guide covers the 23-motor DM / CAN `rpo` configuration. The CAN mapping, serial interface, and waist offset described here apply to RPO.
 
-See [Common Operation](operation.md) for build, environment loading, logs, shutdown, gamepad, and services. Parameter definitions and array ordering are documented in the [YAML Configuration Reference](configuration.md).
+See [Common Operation](operation.md) for build, logs, shutdown, gamepad, and services. Parameter definitions are documented in the [YAML Configuration Reference](configuration.md).
 
 ## Environment Setup
 
 ### Controller Connection
 
-The validated platforms are **Orange Pi 5 Plus** with `Ubuntu 22.04` and kernel `5.10`, and **RDK X5** with `Ubuntu 22.04` and kernel `6.1.83`. See [Orange Pi 5 Plus Wiki](http://www.orangepi.cn/orangepiwiki/index.php/Orange_Pi_5_Plus) and [RDK X5 Doc](https://d-robotics.github.io/rdk_doc/Quick_start/hardware_introduction/rdk_x5) for connection instructions and related resources. [Ubuntu 22.04](https://releases.ubuntu.com/22.04/) provides OS release resources.
+The validated platforms are **Orange Pi 5 Plus** with `Ubuntu 22.04` and kernel `5.10`, and **RDK X5** with `Ubuntu 22.04` and kernel `6.1.83`. See [Orange Pi 5 Plus Wiki](http://www.orangepi.cn/orangepiwiki/index.php/Orange_Pi_5_Plus) and [RDK X5 Doc](https://d-robotics.github.io/rdk_doc/Quick_start/hardware_introduction/rdk_x5) for connection instructions.
 
 Use the actual account name when configuring [real-time priority](#real-time-priority), such as `orangepi` on Orange Pi or `sunrise` on RDK X5.
 
 ### Software Dependencies
 
-Install ROS 2 Humble or Jazzy using the [Humble installation guide](https://docs.ros.org/en/humble/Installation.html) or [Jazzy installation guide](https://docs.ros.org/en/jazzy/Installation.html). Use an operating system supported by the selected ROS distribution. The startup scripts select the ROS environment as described in [Common Operation](operation.md#ros-environment-and-build).
-
-Install deployment dependencies on the controller.
+Install ROS 2 Humble or Jazzy using the [Humble installation guide](https://docs.ros.org/en/humble/Installation.html) or [Jazzy installation guide](https://docs.ros.org/en/jazzy/Installation.html). Use an operating system supported by the selected ROS distribution.
 
 ```bash
-sudo apt update && sudo apt install -y ccache libfmt-dev libspdlog-dev libeigen3-dev screen zlib1g-dev
-```
-
-Gamepad control requires the ROS 2 `joy` package. Install the package for the selected distribution.
-
-```bash
-# Humble
-sudo apt install -y ros-humble-joy
-
-# Jazzy
-sudo apt install -y ros-jazzy-joy
-```
-
-Install the Python dependencies used by repository scripts such as `scripts/set_zero.py`.
-
-```bash
-sudo apt install -y python3-yaml python3-numpy
+sudo apt update && sudo apt install -y ccache libfmt-dev libspdlog-dev libeigen3-dev screen zlib1g-dev ros-humble-joy python3-yaml python3-numpy
 ```
 
 ### Source Code
 
-Clone the repository and initialize its submodules.
+Clone the repository.
 
 ```bash
 git clone --recursive https://github.com/Roboparty/roboparty_deploy.git
 cd roboparty_deploy
-git submodule update --init --recursive
 ```
 
 ### Real-time Priority
@@ -63,7 +44,7 @@ Restart the device to apply the configuration, then run `ulimit -r`. The expecte
 
 ### Real-time Kernel
 
-Install the **5.10 real-time kernel** on Orange Pi 5 Plus with the following commands. RDK X5 uses the project-provided image with a preinstalled real-time kernel and can skip these commands.
+Install the **5.10 real-time kernel** on Orange Pi 5 Plus with the following commands. RDK X5 uses a preinstalled real-time kernel image and can skip this section.
 
 ```bash
 cd assets
