@@ -56,7 +56,7 @@ screen -S joy_session -X quit
 
   脚本按配置顺序将电机切入阻尼模式。手动摆至零位后按 `Enter` 写入硬件零点，按 `Space` 跳过。
 
-- 整机软件已运行时，可使用 `/set_zeros` 服务。在调用终端加载 ROS 2 与工作空间环境，初始化电机，并确认机器人位于物理零位且推理已停止。使用以下命令写入硬件零点，YAML 中的 `motor_zero_offset` 保持不变。
+- 整机软件已运行时，可使用 `/set_zeros` 服务。在调用终端加载 ROS 2 与工作空间环境，初始化电机，并确认机器人位于物理零位且推理已停止。节点发送标零命令后会失能电机，YAML 中的 `motor_zero_offset` 保持不变。
 
   ```bash
   ros2 service call /init_motors std_srvs/srv/Trigger
@@ -84,9 +84,13 @@ screen -S joy_session -X quit
 - `LB`、`RB` 与方向键仅在配置包含可切换条目时启用。方向键和自定义快捷键可随时预选条目，`LB` 和 `RB` 仅在推理运行中生效。暂停推理会清空待处理切换请求。
 - 暂停推理时电机保持使能，失能请按 `X` 或调用 `/deinit_motors`。
 
-## 服务接口
+## ROS 接口
 
-调用前需在当前终端加载 ROS 2 与工作空间环境并确认节点运行中。以下服务均使用 `std_srvs/srv/Trigger`。
+使用 `roboparty_inference` 生成的 ROS 2 [消息](../src/inference/msg) 和 [服务](../src/inference/srv)。订阅时匹配 `reliable`、`transient_local` QoS，以接收保留的目录和状态。
+
+### 服务
+
+除 `/select_policy` 外，以下服务均使用 `std_srvs/srv/Trigger`。
 
 | 服务 | 说明 |
 | --- | --- |
@@ -94,15 +98,64 @@ screen -S joy_session -X quit
 | `/deinit_motors` | 暂停推理、重置运行状态并失能电机 |
 | `/start_inference` | 开始推理（需已初始化电机并完成关节复位） |
 | `/stop_inference` | 暂停推理并清空待处理切换请求 |
-| `/clear_errors` | 清除电机错误 |
-| `/set_zeros` | 将当前电机轴位置设为硬件零点（需已初始化电机且停止推理） |
-| `/reset_joints` | 暂停推理、重置运行状态（配置的初始策略、首个条目）并复位到默认姿态 |
-| `/refresh_joints` | 按驱动刷新电机状态并更新关节缓存 |
-| `/read_joints` | 更新并读取关节状态 |
+| `/select_policy` | 按策略名或完整条目名预选，类型为 `roboparty_inference/srv/SelectPolicy` |
+| `/play_selected` | 推理中请求执行预选条目，相当于 `LB` |
+| `/return_to_initial` | 推理中请求停止播放并返回初始策略，相当于 `RB` |
+| `/clear_errors` | 发送清错命令。复位期间返回忙，成功响应仅表示命令已发送 |
+| `/set_zeros` | 发送标零命令并失能电机（需已初始化电机且停止推理，完成后须重新上下电） |
+| `/reset_joints` | 暂停推理、重置为初始策略和首个条目，异步复位到默认姿态 |
+| `/refresh_joints` | 使能后、开始控制前刷新电机状态并更新关节缓存 |
+| `/read_joints` | 使能后更新并读取关节状态 |
 | `/read_imu` | 更新并读取 IMU 状态 |
 
-使用以下服务调用读取关节状态。
+### 话题
+
+| 话题 | 消息类型 | 深度与发布时机 |
+| --- | --- | --- |
+| `/robot_status` | `roboparty_inference/msg/RobotStatus` | 1，状态变化时发布并以 5 Hz 发送心跳 |
+| `/policy_catalog` | `roboparty_inference/msg/PolicyCatalog` | 1，启动加载完成后发布一次 |
+| `/robot_events` | `roboparty_inference/msg/RobotEvent` | 32，手柄和服务操作结果、异步任务进度及运行异常 |
+
+### 状态与操作结果
+
+使用 `/robot_status.state` 显示软件控制器状态。5 Hz 心跳中断时应标记状态过期。该状态不能证明每个电机的物理使能位。
+
+| `state` | 含义 |
+| --- | --- |
+| `disabled` | 失能 |
+| `enabled` | 已使能，尚未完成复位。`resetting=true` 表示正在复位 |
+| `reset` | 已完成复位，可开始推理。暂停推理也回到此状态，保留当前播放条目 |
+| `inference` | 正在推理 |
+
+`/robot_events` 提供 `operation`、`outcome`、`code`、`message`、`joints` 和 `state`。复位成功响应表示任务已启动，播放和返回成功响应表示请求已入队。持续跟踪事件，直到 `final_result=true`。`joints` 使用 `/joint_states` 中的关节名。
+
+| `code` | 含义 |
+| --- | --- |
+| 0 | 正常，是否完成由 `outcome` 区分 |
+| 1 / 2 | 状态不允许 / 正忙 |
+| 3 / 4 | 预选名称无效或有歧义 / 不允许直接切换策略 |
+| 5 / 6 | 已取消 / 超时 |
+| 10 / 11 | 电机离线 / 电机故障 |
+| 12 / 13 / 14 | 关节超限 / 跌倒 / 策略输出无效 |
+| 99 | 内部错误 |
+
+`final_result=false` 表示已启动或仍在等待，`true` 才是最终结果。复位限时 8 秒，排队中的策略切换 1 秒后失效。硬件故障使用 `MOTOR_OFFLINE` 或 `MOTOR_FAULT`，并在事件中提供关节和驱动信息。运行时重复故障会去重，恢复后再次出现才重新上报。
+
+节点进程正常关闭返回 `0`，包括正常处理的 `SIGINT` 和 `SIGTERM`。启动、运行致命错误和关闭错误返回对应错误码，未分类异常返回 `99`。未处理的信号终止由调用环境报告，外层启动程序的返回码可能不同。
+
+### 预选与执行
+
+1. 用 `/policy_catalog` 构建菜单。每个条目包含完整名称、所属策略、类型和可选快捷键。
+2. 调用 `/select_policy`，传入策略名或完整条目名。它只更新手柄和 ROS 客户端共用的预选，不会开始播放。
+3. 用 `/robot_status` 的 `selected_entry`、`active_policy`、`active_entry`、`playback_progress`、`executable_entries` 和 `can_return` 更新界面。`executable_entries` 列出从当前活动条目可以启动的条目。
+
+`playback_progress` 仅用于 motion 和 latent 条目，到达最后一帧时为 `1.0`。客户端可结合 `/policy_catalog` 中的条目类型解释该字段。live、interrupt 和持续运行的策略始终返回进度 `0`。动作完成后仍会保持在最后一帧。
+
+以下两种调用都会预选 `wave/motion/wave`，不会触发播放。
 
 ```bash
-ros2 service call /read_joints std_srvs/srv/Trigger
+ros2 service call /select_policy roboparty_inference/srv/SelectPolicy "{name: wave}"
+ros2 service call /select_policy roboparty_inference/srv/SelectPolicy "{name: wave/motion/wave}"
 ```
+
+复位会把预选恢复为首个条目。推理中仅对 `executable_entries` 中的条目调用 `/play_selected`，需要返回时调用 `/return_to_initial`。
