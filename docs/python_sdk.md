@@ -88,6 +88,7 @@ The following interfaces control and maintain the hardware.
 | `init_motors()` / `deinit_motors()` | Enable / disable all motors |
 | `apply_action(p, v, kp, kd, tau=[])` | Send MIT commands in logical joint order with empty `v` and `tau` treated as zero, `kp > 0` and `kd >= 0`, and no action when motors are disabled |
 | `reset_joints(joint_default_angle, kp, kd)` | Smoothly move to target angles (~4 s) |
+| `sync_joints()` | Sync motor feedback and joint caches without moving joints |
 | `set_zeros()` / `clear_errors()` | Set hardware zeros (retains YAML software offsets) / clear all motor errors |
 
 Call `read_joints()` or `refresh_joints()` to update the joint cache, and `read_imu()` to update the IMU cache before using the corresponding getters.

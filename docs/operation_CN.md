@@ -71,17 +71,17 @@ screen -S joy_session -X quit
 
 | 按键 | 动作名 | 操作 |
 | --- | --- | --- |
-| `X` | `toggle_motors` | 初始化 / 失能电机（同步重置推理状态并回到配置的初始策略、首个条目） |
-| `A` | `reset_joints` | 重置推理状态（回到配置的初始策略、首个条目）并复位到默认关节角度 |
-| `B` | `toggle_inference` | 开始 / 暂停推理（开始前需已初始化电机并完成关节复位） |
+| `X` | `toggle_motors` | 初始化 / 失能电机（失能时重置推理状态并回到配置的初始策略、首个条目） |
+| `A` | `reset_joints` | 重置当前激活策略的运行状态；策略 `require_reset` 为 `true` 时复位到默认关节角，为 `false` 时仅同步关节反馈而不移动关节 |
+| `B` | `toggle_inference` | 开始 / 暂停推理（开始前需已初始化电机，并按当前策略要求完成关节复位或传感器同步） |
 | `Y` | `toggle_joy_control` | 切换手柄控制 / `/cmd_vel` 速度控制 |
-| `LB` | `play` | 推理运行中启动选中条目（策略 / 动作 / latent / `live` / Interrupt） |
-| `RB` | `return` | 推理运行中返回配置的初始策略、停止播放并关闭 Interrupt / `live` |
+| `LB` | `play` | 激活或播放选中条目（策略 / 动作 / latent / `live` / Interrupt，停止与运行中均可切换） |
+| `RB` | `return` | 返回配置的初始策略、停止播放并关闭 Interrupt / `live` |
 | 方向键左 / 右 | `select_prev` / `select_next` | 选择上一个 / 下一个条目 |
 | 右摇杆 | `cmd_vel` | 策略支持时控制前后左右移动 |
 | `LT` / `RT` | `cmd_vel` | 策略支持时控制左右转向 |
 
-- `LB`、`RB` 与方向键仅在配置包含可切换条目时启用。方向键和自定义快捷键可随时预选条目，`LB` 和 `RB` 仅在推理运行中生效。暂停推理会清空待处理切换请求。
+- `LB`、`RB` 与方向键仅在配置包含可切换条目时启用。方向键和自定义快捷键可随时预选条目；推理启动前也可通过 `LB` / `RB` 切换待启动的目标条目，关节复位或传感器同步进行中禁止切换。暂停推理会清空待处理切换请求。
 - 暂停推理时电机保持使能，失能请按 `X` 或调用 `/deinit_motors`。
 
 ## 服务接口
@@ -92,11 +92,11 @@ screen -S joy_session -X quit
 | --- | --- |
 | `/init_motors` | 初始化并使能电机 |
 | `/deinit_motors` | 暂停推理、重置运行状态并失能电机 |
-| `/start_inference` | 开始推理（需已初始化电机并完成关节复位） |
+| `/start_inference` | 开始推理（需已初始化电机，并按当前策略要求完成关节复位或传感器同步） |
 | `/stop_inference` | 暂停推理并清空待处理切换请求 |
 | `/clear_errors` | 清除电机错误 |
 | `/set_zeros` | 将当前电机轴位置设为硬件零点（需已初始化电机且停止推理） |
-| `/reset_joints` | 暂停推理、重置运行状态（配置的初始策略、首个条目）并复位到默认姿态 |
+| `/reset_joints` | 暂停推理并重置当前激活策略状态；按策略 `require_reset` 复位到默认姿态或仅同步传感器数据 |
 | `/refresh_joints` | 按驱动刷新电机状态并更新关节缓存 |
 | `/read_joints` | 更新并读取关节状态 |
 | `/read_imu` | 更新并读取 IMU 状态 |

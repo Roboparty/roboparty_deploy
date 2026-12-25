@@ -71,17 +71,17 @@ Default bindings come from `src/inference/configs/joy/xbox_xinput.yaml`. Customi
 
 | Control | Action | Operation |
 | --- | --- | --- |
-| `X` | `toggle_motors` | Initialize / disable motors (resets inference state to the configured initial policy and first entry) |
-| `A` | `reset_joints` | Reset inference state to the configured initial policy and first entry, then move to default joint angles |
-| `B` | `toggle_inference` | Start / pause inference (requires initialized motors and completed joint reset) |
+| `X` | `toggle_motors` | Initialize / disable motors (disabling resets inference state to the configured initial policy and first entry) |
+| `A` | `reset_joints` | Reset runtime state for the active policy; move to default joint angles when `require_reset` is `true`, or only sync joint feedback without moving joints when `false` |
+| `B` | `toggle_inference` | Start / pause inference (requires initialized motors and completed joint reset or sensor sync for the active policy) |
 | `Y` | `toggle_joy_control` | Switch gamepad / `/cmd_vel` velocity control |
-| `LB` | `play` | While inference is running, start the selected entry (policy, motion, latent, `live`, or Interrupt) |
-| `RB` | `return` | While inference is running, return to the configured initial policy, stop playback, and disable Interrupt / `live` |
+| `LB` | `play` | Activate or play the selected entry (policy, motion, latent, `live`, or Interrupt; works while stopped or running) |
+| `RB` | `return` | Return to the configured initial policy, stop playback, and disable Interrupt / `live` |
 | D-pad left / right | `select_prev` / `select_next` | Select the previous / next entry |
 | Right stick | `cmd_vel` | Forward / backward / lateral movement when supported by the policy |
 | `LT` / `RT` | `cmd_vel` | Left / right rotation when supported by the policy |
 
-- `LB`, `RB`, and D-pad controls are active only when the configuration registers entries. You can select an entry at any time with the D-pad or a custom shortcut. `LB` and `RB` take effect only while inference is running. Pausing clears pending switch requests.
+- `LB`, `RB`, and D-pad controls are active only when the configuration registers entries. You can select an entry at any time with the D-pad or a custom shortcut, and switch the target entry with `LB` or `RB` before starting inference or while running (blocked while joint reset or sensor sync is in progress). Pausing clears pending switch requests.
 - Motors stay enabled while inference is paused. Disable them with `X` or `/deinit_motors`.
 
 ## Service Interfaces
@@ -92,11 +92,11 @@ Source ROS 2 and the workspace in the calling terminal while the node is running
 | --- | --- |
 | `/init_motors` | Initialize and enable motors |
 | `/deinit_motors` | Pause inference, reset runtime state, and disable motors |
-| `/start_inference` | Start inference (requires initialized motors and completed joint reset) |
+| `/start_inference` | Start inference (requires initialized motors and completed joint reset or sensor sync for the active policy) |
 | `/stop_inference` | Pause inference and clear pending switch requests |
 | `/clear_errors` | Clear motor errors |
 | `/set_zeros` | Set current motor-shaft positions as hardware zeros (motors initialized, inference stopped) |
-| `/reset_joints` | Pause inference, reset to the configured initial policy and first entry, and move to default pose |
+| `/reset_joints` | Pause inference, reset state for the active policy, and move to default pose or sync sensor data according to `require_reset` |
 | `/refresh_joints` | Refresh motor status through each driver and update joint caches |
 | `/read_joints` | Update and read joint states |
 | `/read_imu` | Update and read IMU state |

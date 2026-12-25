@@ -88,6 +88,7 @@ finally:
 | `init_motors()` / `deinit_motors()` | 使能 / 失能全部电机 |
 | `apply_action(p, v, kp, kd, tau=[])` | 发送逻辑关节顺序 MIT 指令，空的 `v` 和 `tau` 按零处理，`kp > 0` 且 `kd >= 0`，电机未使能时直接返回 |
 | `reset_joints(joint_default_angle, kp, kd)` | 约 4 秒平滑复位至目标角度 |
+| `sync_joints()` | 不移动关节，同步电机反馈与关节缓存 |
 | `set_zeros()` / `clear_errors()` | 硬件标零（保留 YAML 软件零偏）/ 清除全部电机错误 |
 
 使用反馈接口前，先调用 `read_joints()` 或 `refresh_joints()` 更新关节缓存，并调用 `read_imu()` 更新 IMU 缓存，再使用对应的读取接口。

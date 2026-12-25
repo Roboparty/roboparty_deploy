@@ -165,6 +165,7 @@ obs_stack_order: "obs_major"
 | `joint_default_angle` | `float[N]` | 默认关节角（逻辑关节顺序，用于复位、`dof_pos` 与动作偏置），单位为 rad |
 | `joint_limits` | `float[2N]` | 关节限位 `[j0_min, j0_max, ...]`，按逻辑关节顺序，单位为 rad。越限时退出 |
 | `gravity_z_upper` | `float` | 机身重力 `z` 上限，超过时触发倒地退出 |
+| `require_reset` | `bool` | 启动前是否需要关节复位，默认为 `true`；设为 `false` 时按 `A` / `/reset_joints` 仅同步传感器数据而不移动关节 |
 | `perception_obs_topic` | `str` | `Float32MultiArray` 感知输入话题 |
 | `use_depth` | `bool` | 开始或重置推理时是否清空深度历史 |
 | `gamma`、`window_size` | `float` / `int` | UFO latent 融合的权重衰减系数与帧数 |

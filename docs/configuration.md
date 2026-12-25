@@ -166,6 +166,7 @@ obs_stack_order: "obs_major"
 | `joint_default_angle` | `float[N]` | Default angles in rad, in logical joint order, used for reset, `dof_pos`, and action offsets |
 | `joint_limits` | `float[2N]` | Joint limits in rad, `[j0_min, j0_max, ...]` in logical joint order. Violations stop inference |
 | `gravity_z_upper` | `float` | Body gravity `z` upper bound. Exceeding it triggers a fall exit |
+| `require_reset` | `bool` | Whether joint reset is required before starting, `true` by default. When `false`, `A` / `/reset_joints` only syncs sensor data without moving joints |
 | `perception_obs_topic` | `str` | Input `Float32MultiArray` perception topic |
 | `use_depth` | `bool` | Request depth-history reset on inference start or reset |
 | `gamma`, `window_size` | `float` / `int` | UFO latent blending weight decay and number of frames |
