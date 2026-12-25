@@ -236,14 +236,14 @@ Load gamepad mappings via `--joy` from `src/inference/configs/joy/<joy>.yaml`.
 - Input names include buttons `A`, `B`, `X`, `Y`, `LB`, `RB`, `BACK`, `START`, `HOME`, `L_STICK`, `R_STICK`, and axes `LX`, `LY`, `LT`, `RX`, `RY`, `RT`, `DPAD_X`, `DPAD_Y`.
 - The `cmd_vel` fields `vx`, `vy`, and `vyaw` use either single-axis `{ axis, scale, deadzone }` or dual-trigger `{ positive, negative, scale, deadzone }` mappings. These forms are mutually exclusive, `deadzone` is in `[0, 1)`, and the resulting commands are clamped by `clip_cmd`.
 - The `actions` section supports buttons, signed axes (`DPAD_X+` / `DPAD_X-`), `+` chords (`LB+A`), or `none` to unbind. Startup checks for conflicts. See [Gamepad Controls](operation.md#gamepad-controls) for actions and button functions.
-- The optional `shortcuts` section maps buttons, signed axes, or chords to loaded entries. A shortcut selects an entry without interrupting playback. Cross-policy switches follow `transitions` when you press `LB` to start or `RB` to return.
+- The optional `shortcuts` section maps buttons, signed axes, or chords to loaded policies or entries. A shortcut selects an entry without interrupting playback. Cross-policy switches follow `transitions` when you press `LB` to start or `RB` to return.
 
-Use the policy name for a policy-only entry. For motion and latent files, use `policy/motion/filename` or `policy/latent/filename` without `.npz`. Use `policy/live` for live references and `policy/interrupt` for arm control. This example uses the `rp1_24dof` robot with the `ufo` policy.
+Shortcuts and the [`/select_policy` service](operation.md#selection-and-playback) use the same names. A policy name selects its first loaded entry. Use `policy/motion/filename`, `policy/latent/filename`, `policy/live` or `policy/interrupt` for specific entries. Unknown or ambiguous names fail configuration loading or return code 3 to the ROS client.
 
 ```yaml
 shortcuts:
-  START: ufo/latent/dance1_subject2
-  BACK: ufo/latent/fightAndSports1_subject4
+  START: wave
+  HOME: dance1/motion/dance1
 ```
 
 ## Camera Configuration

@@ -235,14 +235,14 @@ python3 src/inference/scripts/warp_partymimic.py \
 - 输入名包括按键 `A`、`B`、`X`、`Y`、`LB`、`RB`、`BACK`、`START`、`HOME`、`L_STICK`、`R_STICK`，以及轴 `LX`、`LY`、`LT`、`RX`、`RY`、`RT`、`DPAD_X`、`DPAD_Y`。
 - `cmd_vel` 的 `vx`、`vy` 和 `vyaw` 使用单轴 `{ axis, scale, deadzone }` 或双扳机 `{ positive, negative, scale, deadzone }`（互斥，`deadzone` ∈ `[0, 1)`），最终按 `clip_cmd` 限幅。
 - `actions` 支持按键、带符号轴（`DPAD_X+` / `DPAD_X-`）、`+` 组合键（`LB+A`）或 `none` 解绑，启动检查冲突。动作及按键功能见 [手柄控制](operation_CN.md#手柄控制)。
-- 可选的 `shortcuts` 将按键、带符号轴或组合键绑定到已加载的条目。快捷键只预选条目，不打断当前播放。按 `LB` 执行或按 `RB` 返回时，跨策略切换遵循 `transitions`。
+- 可选的 `shortcuts` 将按键、带符号轴或组合键绑定到已加载的策略或条目。快捷键只预选，不打断当前播放。按 `LB` 执行或按 `RB` 返回时，跨策略切换遵循 `transitions`。
 
-独立的策略条目使用策略名。动作和 latent 使用 `策略名/motion/文件名`、`策略名/latent/文件名`，省略 `.npz`。实时参考和手臂控制使用 `策略名/live` 和 `策略名/interrupt`。以下示例适用于 `rp1_24dof` 的 `ufo` 配置。
+快捷键和 [`/select_policy` 服务](operation_CN.md#预选与执行) 使用相同的名称。传入策略名可预选该策略的首个条目。指定完整条目名可选择动作或 latent，例如 `策略名/motion/文件名`、`策略名/latent/文件名`，省略 `.npz`。实时参考和手臂控制使用 `策略名/live` 和 `策略名/interrupt`。名称不存在或有歧义时，手柄配置加载失败，ROS 客户端返回错误码 3。
 
 ```yaml
 shortcuts:
-  START: ufo/latent/dance1_subject2
-  BACK: ufo/latent/fightAndSports1_subject4
+  START: wave
+  HOME: dance1/motion/dance1
 ```
 
 ## 相机配置

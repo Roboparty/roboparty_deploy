@@ -23,6 +23,7 @@
 | [RP1 部署](docs/rp1_deploy_CN.md) | RP1 主控连接、电机标零及策略启动 |
 | [YAML 配置参考](docs/configuration_CN.md) | 配置文件加载关系、硬件、推理、策略切换、手柄映射、相机和标零参数，以及排列顺序和约束 |
 | [通用操作](docs/operation_CN.md) | 构建、ROS 自动检测、日志、手柄和服务 |
+| [ROS 接口](docs/operation_CN.md#ros-接口) | 四态心跳、错误事件、可执行条目、策略预选和播放服务 |
 | [Python SDK](docs/python_sdk_CN.md) | IMU、电机、机器人接口，以及示例脚本适用范围 |
 
 ## 项目架构

@@ -23,6 +23,7 @@ The source repository is [Roboparty/roboparty_deploy](https://github.com/Robopar
 | [RP1 Deployment](docs/rp1_deploy.md) | RP1 controller connection, motor zeroing, and policy startup |
 | [YAML Configuration Reference](docs/configuration.md) | Configuration loading, hardware, inference, policy switching, gamepad mapping, camera, and zeroing parameters, ordering, and constraints |
 | [Common Operation](docs/operation.md) | Build, automatic ROS detection, logs, gamepad, and services |
+| [ROS Interfaces](docs/operation.md#ros-interfaces) | Controller state, events, executable entries, selection and playback services |
 | [Python SDK](docs/python_sdk.md) | IMU, motor, and robot interfaces, plus example-script compatibility |
 
 ## Project Architecture
