@@ -120,7 +120,7 @@ Observation entries use `name:size` or `name:size@tap|tap`. Tap `0` is the curre
 | `dof_pos` | `joint_num` | Joint positions minus default angles (policy order) |
 | `dof_vel` | `joint_num` | Joint velocities (policy order) |
 | `last_action` | `joint_num` | Previous target position projected into active policy action space |
-| `prev_action` | `joint_num` | Raw previous model output in policy order, reset to zero on policy changes and replay |
+| `prev_action` | `joint_num` | Raw previous model output in policy order. Cleared on reset, policy change or replay. A running MimicLite policy keeps its action history when replaying or switching reference sources |
 | `motion_beyondmimic` | `2 × joint_num` | Reference joint positions and velocities (needs `motions`) |
 | `motion_mimiclite` | `len(reference_steps) × (12 + joint_num)` | Motion reference window described in [Motion Reference](#motion-reference) |
 | `partymimic_proprio` | `3 × joint_num + 6` | Per-frame concatenation of `dof_pos`, `dof_vel`, `ang_vel`, `gravity_b`, `prev_action` |

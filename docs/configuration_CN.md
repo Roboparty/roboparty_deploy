@@ -119,7 +119,7 @@ transition_duration: 0.25
 | `dof_pos` | `joint_num` | 关节角减默认角（策略顺序） |
 | `dof_vel` | `joint_num` | 关节速度（策略顺序） |
 | `last_action` | `joint_num` | 上步目标角反算到当前策略空间的动作（策略顺序） |
-| `prev_action` | `joint_num` | 上一步模型的原始输出，按策略顺序排列，切换策略或重播时清零 |
+| `prev_action` | `joint_num` | 上一步模型的原始输出，按策略顺序排列。复位、切换策略或重播时清零。运行中的 MimicLite 在同一策略内重播或切换参考源时保留动作历史 |
 | `motion_beyondmimic` | `2 × joint_num` | 参考关节位置与速度（需 `motions`） |
 | `motion_mimiclite` | `len(reference_steps) × (12 + joint_num)` | 运动参考窗口，见 [运动参考](#运动参考) |
 | `partymimic_proprio` | `3 × joint_num + 6` | 按帧拼接 `dof_pos`、`dof_vel`、`ang_vel`、`gravity_b`、`prev_action` |
